@@ -1,0 +1,6 @@
+# Report output files (can be large)
+reports/*.json
+reports/*.csv
+reports/*.md
+reports/.DS_Store
+.DS_Store
