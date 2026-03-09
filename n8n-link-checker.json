@@ -1,0 +1,190 @@
+{
+  "name": "Link Checker Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {"name": "url", "value": "https://dev.studypug.com/"},
+            {"name": "url", "value": "https://dev.studypug.com/algebra-help"},
+            {"name": "url", "value": "https://dev.studypug.com/algebra-tutor"},
+            {"name": "url", "value": "https://dev.studypug.com/au/ap-calculus-ab"},
+            {"name": "url", "value": "https://dev.studypug.com/au/ap-calculus-ab/practice-test"}
+          ]
+        }
+      },
+      "id": "SetUrls",
+      "name": "Set URLs",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{$json[\"url\"]}}",
+        "responseFormat": "string",
+        "options": {
+          "followRedirect": true,
+          "timeout": 10000,
+          "headers": {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+          }
+        }
+      },
+      "id": "FetchPage",
+      "name": "Fetch Page HTML",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [400, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const cheerio = require('cheerio');\nconst $ = cheerio.load($json[\"body\"]);\nconst links = new Set();\n$('a[href]').each((i, el) => {\n  let href = $(el).attr('href');\n  if (!href) return;\n  // Convert relative to absolute\n  try {\n    href = new URL(href, $json.url).href;\n  } catch (e) {\n    return;\n  }\n  if (href.startsWith('http://') || href.startsWith('https://')) {\n    links.add(href);\n  }\n});\nreturn Array.from(links).map(link => ({ url: $json.url, link }));"
+      },
+      "id": "ExtractLinks",
+      "name": "Extract Links",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [600, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{$json[\"link\"]}}",
+        "options": {
+          "followRedirect": true,
+          "timeout": 10000,
+          "fullResponse": true,
+          "method": "HEAD"
+        }
+      },
+      "id": "CheckLink",
+      "name": "Check Link HEAD",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [800, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "// If HEAD fails, try GET\nif (items[0].json.statusCode >= 400) {\n  return [{ ...items[0], json: { ...items[0].json, tryGet: true } }];\n}\nreturn items;"
+      },
+      "id": "CheckIfGetNeeded",
+      "name": "Check if GET Needed",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{$json[\"link\"]}}",
+        "options": {
+          "followRedirect": true,
+          "timeout": 10000,
+          "fullResponse": true,
+          "method": "GET"
+        },
+        "executeOnce": "={{!$json.tryGet}}"
+      },
+      "id": "CheckLinkGET",
+      "name": "Check Link GET",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1200, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "return items.map(item => {\n  const status = item.json.statusCode;\n  return {\n    json: {\n      source_url: item.json.url,\n      link: item.json.link,\n      status_code: status,\n      accessible: status < 400,\n      error: status >= 400 ? `HTTP ${status}` : null\n    }\n  };\n});"
+      },
+      "id": "FormatResult",
+      "name": "Format Result",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1400, 300]
+    },
+    {
+      "parameters": {
+        "command": "python3 generate_report.py -f sample_urls_ALL.txt -o reports --format all",
+        "options": {}
+      },
+      "id": "GenerateReport",
+      "name": "Generate Report",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [1600, 300]
+    }
+  ],
+  "connections": {
+    "Set URLs": {
+      "main": [
+        [
+          {
+            "node": "Fetch Page HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Page HTML": {
+      "main": [
+        [
+          {
+            "node": "Extract Links",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Links": {
+      "main": [
+        [
+          {
+            "node": "Check Link HEAD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Link HEAD": {
+      "main": [
+        [
+          {
+            "node": "Check if GET Needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if GET Needed": {
+      "main": [
+        [
+          {
+            "node": "Check Link GET",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Link GET": {
+      "main": [
+        [
+          {
+            "node": "Format Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Generate Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
